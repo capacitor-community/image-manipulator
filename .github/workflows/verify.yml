@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: macos-26
+    runs-on: macos-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
 
     steps:
