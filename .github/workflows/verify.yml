@@ -1,0 +1,64 @@
+name: Verify plugin
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master, 8.x]
+  push:
+    branches: [master, 8.x]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Release branch to verify
+        type: choice
+        options: [master, 8.x]
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js from .nvmrc
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Set up npm 11.17.0
+        run: npm install -g npm@11.17.0
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK platforms 36 and 37
+        run: sdkmanager "platforms;android-37.0" "platforms;android-36"
+      - name: Install dependencies
+        run: npm ci
+      - name: Run lint checks
+        run: npm run lint
+        if: inputs.branch != '8.x' && github.ref_name != '8.x' && github.base_ref != '8.x'
+      - name: Verify iOS, Android and web builds and run Android tests
+        run: npm run verify
+      - name: Check release tag and package without publishing
+        env:
+          BRANCH: ${{ inputs.branch || github.base_ref || github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          case "$BRANCH:$version" in
+            master:9.*) tag=latest ;;
+            8.x:8.*) tag=cap8 ;;
+            *) echo "Unexpected version $version for $BRANCH" && exit 1 ;;
+          esac
+          npm publish --dry-run --tag "$tag"

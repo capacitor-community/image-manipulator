@@ -13,7 +13,7 @@ public class ImageManipulatorPlugin extends Plugin {
 
     @Override
     public void load() {
-        implementation = new ImageManipulator(getContext(), getBridge());
+        implementation = new ImageManipulator(getContext(), getBridge().getLocalUrl());
     }
 
     @PluginMethod
@@ -32,7 +32,7 @@ public class ImageManipulatorPlugin extends Plugin {
             ret.put("height", dimensions.height());
             call.resolve(ret);
         } catch (ImageManipulatorException ex) {
-            call.reject(ex.toString());
+            call.reject(ex.getMessage());
         } catch (Exception ex) {
             call.reject("An error occurred: " + ex.getMessage());
         }
@@ -55,7 +55,7 @@ public class ImageManipulatorPlugin extends Plugin {
             call.reject("Either maxWidth or maxHeight param must be provided and be greater then 0.");
             return;
         }
-        boolean fixRotation = call.getBoolean("fixRotation", false); // false;
+        boolean fixRotation = call.getBoolean("fixRotation", false);
 
         try {
             ImageResizingResult result = implementation.resize(imagePath, folderName, fileName, quality, maxWidth, maxHeight, fixRotation);
@@ -69,7 +69,7 @@ public class ImageManipulatorPlugin extends Plugin {
             ret.put("resized", result.resized());
             call.resolve(ret);
         } catch (ImageManipulatorException ex) {
-            call.reject(ex.toString());
+            call.reject(ex.getMessage());
         } catch (Exception ex) {
             call.reject("An error occurred: " + ex.getMessage());
         }

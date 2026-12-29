@@ -46,8 +46,8 @@ import Foundation
         if (maxWidth == 0 || maxWidth >= imageDimensions.width) &&
             (maxHeight == 0 || maxHeight >= imageDimensions.height) {
 
-            let fileUrl = URL(fileURLWithPath: imagePath)
-            let webPath: String? = bridge.portablePath(fromLocalURL: fileUrl)?.absoluteString
+            let fileUrl = imagePath.hasPrefix("file:") ? URL(string: imagePath) : URL(fileURLWithPath: imagePath)
+            let webPath = fileUrl.flatMap { bridge.portablePath(fromLocalURL: $0)?.absoluteString }
 
             return ImageResizingResult(
                 originalWidth: imageDimensions.width,
