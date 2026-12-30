@@ -113,7 +113,7 @@ export class HomePage {
       const resizeOptions: ResizeOptions = {
         imagePath: image.path,
         quality: 100,
-        fixRotation: false, // true,
+        fixRotation: true,
         fileName: `ResizedImage_${new Date().getTime()}`,
         folderName: 'MyResizedImages'
       };

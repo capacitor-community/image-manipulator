@@ -23,6 +23,7 @@
 - [Plugin versions](#plugin-versions)
 - [Supported Platforms](#supported-platforms)
 - [Install](#install)
+- [Release checks](#release-checks)
 - [API](#api)
 - [Troubleshooting](#troubleshooting)
 
@@ -45,27 +46,55 @@ This plugin is inspired and similar to [cordova-plugin-image-resizer](https://gi
 - supports resizing image
 - supports Android and iOS platforms
 
-**NOTE**: The plugin version 8.0.0 is compatible with Capacitor 8
-
 ## Plugin versions
 
 | Capacitor version | Plugin version |
 | ----------------- | -------------- |
+| 9.x               | 9.x            |
 | 8.x               | 8.x            |
 | 7.x               | 7.x            |
 | 6.x               | 6.x            |
 
 ## Supported Platforms
 
-- iOS
-- Android
+Version 9 requires Capacitor 9, Android API 26 or later (compile SDK 37), and iOS 16 or later.
+Both CocoaPods and Swift Package Manager are supported. Use Node.js 24 or later for the Capacitor 9 CLI.
 
 ## Install
 
+For Capacitor 9, run
+
 ```bash
-npm install @capacitor-community/image-manipulator
+npm install @capacitor-community/image-manipulator@9
 npx cap sync
 ```
+
+For Capacitor 8, run
+
+```bash
+npm install @capacitor-community/image-manipulator@8
+npx cap sync
+```
+
+## Release checks
+
+Run `npm ci`, `npm run lint`, `npm run verify` and `npm pack` from the plugin root.
+In `example-app`, run `npm ci`, `npm run build` and `npx cap sync`.
+To test the packed plugin, install the tarball in a clean Capacitor app before syncing.
+Check Android debug and minified release builds, then build iOS using both package managers.
+
+For each platform, resize an 800 × 600 JPEG within 200 × 300 with `fixRotation: true`.
+Expect 200 × 150 for landscape and 200 × 266 for EXIF orientations 6 and 8.
+Check the direction of rotation using a visible marker. Reopen `imagePath` with `getDimensions()`
+and compare with `resizedWidth`, `resizedHeight` and the image loaded via `webPath`.
+A 120 × 90 JPEG should keep its path and return `resized: false`. Repeat with an 800 × 600 JPEG
+with EXIF orientation 6 or 8 and 600 × 800 bounds. The file should stay unchanged and both
+methods should report 600 × 800. Check each bound on its own as well. A missing file should reject.
+
+Before merging the migration, preserve the last reviewed Capacitor 8 commit on `8.x`.
+Publish reviewed 9.x releases from `master` with `npm publish --tag latest` and subsequent
+8.x releases from `8.x` with `npm publish --tag cap8`. Confirm the tags with
+`npm dist-tag ls @capacitor-community/image-manipulator`.
 
 ## API
 
@@ -86,7 +115,7 @@ npx cap sync
 getDimensions(options: GetDimensionsOptions) => Promise<{ width: number; height: number; }>
 ```
 
-Get dimensions of an image (width and height)
+Get the displayed image dimensions, accounting for EXIF rotation.
 
 | Param         | Type                                                                  | Description                           |
 | ------------- | --------------------------------------------------------------------- | ------------------------------------- |

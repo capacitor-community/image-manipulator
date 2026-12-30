@@ -60,11 +60,11 @@ export interface ResizeOptions {
 
 export interface ImageManipulatorPlugin {
   /**
-   * Get dimensions of an image (width and height)
+   * Get the displayed image dimensions, accounting for EXIF rotation.
    *
    * @since 6.0.0
    * @param options options to get dimensions of an image
-   * @returns Dimensions of the image (with and height)
+   * @returns Dimensions of the image (width and height)
    */
   getDimensions(options: GetDimensionsOptions): Promise<{
     width: number;

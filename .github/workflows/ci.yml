@@ -1,0 +1,124 @@
+name: Verify plugin
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [master, 8.x]
+  push:
+    branches: [master, 8.x]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Release branch to verify
+        type: choice
+        options: [master, 8.x]
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '21'
+
+jobs:
+  package:
+    name: Build and verify package
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Set up npm 11.17.0
+        run: npm install -g npm@11.17.0
+      - name: Install dependencies
+        run: npm ci
+      - name: Run ESLint and Prettier
+        if: inputs.branch != '8.x' && github.ref_name != '8.x' && github.base_ref != '8.x'
+        run: npm run eslint && npm run prettier -- --check
+      - name: Build web package
+        run: npm run verify:web
+      - name: Check release tag and package without publishing
+        env:
+          BRANCH: ${{ inputs.branch || github.base_ref || github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          case "$BRANCH:$version" in
+            master:9.*) tag=latest ;;
+            8.x:8.*) tag=cap8 ;;
+            *) echo "Unexpected version $version for $BRANCH" && exit 1 ;;
+          esac
+          npm publish --dry-run --tag "$tag"
+      - name: Pack plugin
+        run: npm pack
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-manipulator-package
+          path: '*.tgz'
+          if-no-files-found: error
+
+  android:
+    name: Build Android
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Install Android SDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --licenses <<< "$(printf 'y\n%.0s' {1..100})" > /dev/null
+          "$sdkmanager" "platforms;android-37.0" "platforms;android-36" "build-tools;37.0.0"
+      - name: Install dependencies
+        run: npm ci
+      - name: Build and test Android
+        run: npm run verify:android
+
+  ios:
+    name: Build iOS and lint Swift
+    needs: package
+    runs-on: macos-15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Set up npm 11.17.0
+        run: npm install -g npm@11.17.0
+      - name: Install dependencies
+        run: npm ci
+      - name: Install SwiftLint
+        if: inputs.branch != '8.x' && github.ref_name != '8.x' && github.base_ref != '8.x'
+        run: brew install swiftlint
+      - name: Run SwiftLint
+        if: inputs.branch != '8.x' && github.ref_name != '8.x' && github.base_ref != '8.x'
+        run: npm run swiftlint -- ios/Sources ios/Tests Package.swift
+      - name: Build iOS
+        run: npm run verify:ios

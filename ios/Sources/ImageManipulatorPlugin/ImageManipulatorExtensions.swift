@@ -50,7 +50,7 @@ extension UIImage {
         }
 
         let scale: Float = Float(self.scale)
-        return CGSize(width: Int(Float(finalWidth) / scale), height: Int(Float(finalHeight) / scale))
+        return CGSize(width: max(1, Int(Float(finalWidth) / scale)), height: max(1, Int(Float(finalHeight) / scale)))
     }
 
     /// Method to resize image
@@ -59,7 +59,7 @@ extension UIImage {
     /// - Parameter maxHeight required image width
     /// - Returns: Resized image
     func resize(maxWidth: Int, maxHeight: Int) -> UIImage {
-        guard let cgImage = self.cgImage else { return self }
+        guard self.cgImage != nil else { return self }
 
         let finalSize: CGSize = self.getResultingImageDimensions(maxWidth: maxWidth, maxHeight: maxHeight)
 

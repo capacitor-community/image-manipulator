@@ -24,8 +24,13 @@ public class FileHelper {
         }
     }
 
-    public static Uri saveFile(Context context, Bitmap bitmap, String folderName, String fileName, int quality)
-        throws ImageManipulatorException {
+    public static Uri saveFile(
+        Context context,
+        Bitmap bitmap,
+        String folderName,
+        String fileName,
+        int quality
+    ) throws ImageManipulatorException {
         File folder = null;
         if (folderName.contains("/")) {
             folder = new File(folderName.replace("file://", ""));

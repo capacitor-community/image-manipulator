@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
-import com.getcapacitor.Bridge;
 import com.getcapacitor.FileUtils;
 import com.getcapacitor.Logger;
 import java.io.FileNotFoundException;
@@ -18,11 +17,11 @@ public class ImageManipulator {
     private static final String TAG = "ImageManipulator";
 
     private final Context context;
-    private final Bridge bridge;
+    private final String localUrl;
 
-    ImageManipulator(Context context, Bridge bridge) {
+    ImageManipulator(Context context, String localUrl) {
         this.context = context;
-        this.bridge = bridge;
+        this.localUrl = localUrl;
     }
 
     /**
@@ -32,6 +31,11 @@ public class ImageManipulator {
      * @return image dimensions (width and height)
      */
     public ImageDimensions getDimensions(String imagePath) throws ImageManipulatorException {
+        ImageDimensions stored = getStoredDimensions(imagePath);
+        return stored.rotated(getRotationDegrees(getRotation(imagePath)));
+    }
+
+    private ImageDimensions getStoredDimensions(String imagePath) throws ImageManipulatorException {
         InputStream imageStream = null;
 
         try {
@@ -41,6 +45,9 @@ public class ImageManipulator {
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeStream(imageStream, null, options);
 
+            if (options.outWidth <= 0 || options.outHeight <= 0) {
+                throw new IOException("Image data could not be decoded");
+            }
             return new ImageDimensions(options.outWidth, options.outHeight);
         } catch (OutOfMemoryError ex) {
             Logger.error("ImageManipulator OutOfMemoryError exception occurred", ex);
@@ -87,11 +94,12 @@ public class ImageManipulator {
         int maxHeight,
         boolean fixRotation
     ) throws ImageManipulatorException {
-        ImageDimensions dimensions = getDimensions(imagePath);
-
-        if ((maxWidth == 0 || maxWidth >= dimensions.width()) && (maxHeight == 0 || maxHeight >= dimensions.height())) {
+        ImageDimensions stored = getStoredDimensions(imagePath);
+        int rotation = fixRotation ? getRotationDegrees(getRotation(imagePath)) : 0;
+        ImageDimensions dimensions = stored.rotated(rotation);
+        if ((maxWidth <= 0 || maxWidth >= dimensions.width()) && (maxHeight <= 0 || maxHeight >= dimensions.height())) {
             Uri imageUri = Uri.parse(imagePath);
-            String webPath = FileUtils.getPortablePath(context, bridge.getLocalUrl(), imageUri);
+            String webPath = FileUtils.getPortablePath(context, localUrl, imageUri);
             return new ImageResizingResult(
                 dimensions.width(),
                 dimensions.height(),
@@ -103,12 +111,14 @@ public class ImageManipulator {
             );
         }
 
+        // BitmapFactory scales the stored pixels before the rotation is applied.
+        ImageDimensions bounds = new ImageDimensions(maxWidth, maxHeight).rotated(rotation);
         ImageResizingResultBase imageResizingResultBase = this.decodeScaledBitmapFromUri(
             imagePath,
-            dimensions.width(),
-            dimensions.height(),
-            maxWidth,
-            maxHeight
+            stored.width(),
+            stored.height(),
+            bounds.width(),
+            bounds.height()
         );
 
         Bitmap bitmap = imageResizingResultBase.scaledBitmap();
@@ -117,13 +127,9 @@ public class ImageManipulator {
             throw new ImageManipulatorException("Error reading the image");
         }
 
-        if (fixRotation) {
-            // NOTE: Get the exif rotation in degrees, create a transformation matrix, and rotate the bitmap
-            int rotation = getRotationDegrees(getRotation(imagePath));
+        if (rotation != 0) {
             Matrix matrix = new Matrix();
-            if (rotation != 0f) {
-                matrix.preRotate(rotation);
-            }
+            matrix.preRotate(rotation);
             bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
         }
 
@@ -132,12 +138,12 @@ public class ImageManipulator {
             throw new ImageManipulatorException("Failed to save the resized image");
         }
 
-        String webPath = FileUtils.getPortablePath(context, bridge.getLocalUrl(), savedScaledFileUri);
+        String webPath = FileUtils.getPortablePath(context, localUrl, savedScaledFileUri);
         return new ImageResizingResult(
-            imageResizingResultBase.originalWidth(),
-            imageResizingResultBase.originalHeight(),
-            imageResizingResultBase.resizedWidth(),
-            imageResizingResultBase.resizedHeight(),
+            dimensions.width(),
+            dimensions.height(),
+            bitmap.getWidth(),
+            bitmap.getHeight(),
             savedScaledFileUri.toString(),
             webPath,
             imageResizingResultBase.resized()
@@ -229,7 +235,7 @@ public class ImageManipulator {
      * @param maxHeight required image width
      * @return resulting width and height
      */
-    private ImageDimensions getResultingImageDimensions(int originalWidth, int originalHeight, int maxWidth, int maxHeight) {
+    static ImageDimensions getResultingImageDimensions(int originalWidth, int originalHeight, int maxWidth, int maxHeight) {
         int finalWidth = maxWidth;
         int finalHeight = maxHeight;
 
@@ -256,7 +262,7 @@ public class ImageManipulator {
             }
         }
 
-        return new ImageDimensions(finalWidth, finalHeight);
+        return new ImageDimensions(Math.max(1, finalWidth), Math.max(1, finalHeight));
     }
 
     /**
@@ -304,8 +310,8 @@ public class ImageManipulator {
      * @return ExifInterface.ORIENTATION_* representation of the rotation
      */
     private int getRotation(String imageUri) {
-        try {
-            ExifInterface exif = new ExifInterface(imageUri);
+        try (InputStream stream = FileHelper.getInputStream(context, imageUri)) {
+            ExifInterface exif = new ExifInterface(stream);
             return exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
         } catch (IOException e) {
             return ExifInterface.ORIENTATION_NORMAL;
